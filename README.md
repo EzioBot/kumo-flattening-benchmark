@@ -61,7 +61,7 @@ All metrics below are aggregated from `results/benchmark_logs.csv` across 3 rand
 
 ### 4. Compute & Memory Efficiency Pareto Frontier (`efficiency_pareto.jpg`)
 
-![Compute and Memory Efficiency Pareto Frontier](results/figures/efficiency_pareto.pdf)
+![Compute and Memory Efficiency Pareto Frontier](results/figures/efficiency_pareto.png)
 
 * **Takeaway:** Flattened GBDTs (LightGBM and XGBoost) occupy the fast, CPU-only end of the Pareto frontier (sub-second wall-clock time, `0 MB` VRAM). **Kumo Relational** dominates the high-accuracy end of the frontier, delivering strictly better AUROC than **Kumo Tabular** in less total wall-clock time (`~6.6s` vs. `~27.2s` mean at `n=10,000`), while trading higher peak VRAM (~3.48 GB vs. ~2.69 GB).[cite: 3]
 
