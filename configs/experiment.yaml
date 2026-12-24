@@ -1,0 +1,22 @@
+dataset:
+  name: "relbench/v1/rel-trial"
+  task: "study-outcome"
+  cache_dir: "./data_cache"
+
+experiment:
+  seeds: [42, 123, 2026]
+  context_sizes: [500, 1000, 2500, 5000, 10000, 25000]
+  max_test_samples: 5000  # Keep test set fixed and identical across all models
+  n_calibration_bins: 15
+
+density_bins:
+  cold_start_max: 2
+  medium_max: 10
+
+gbdt:
+  optuna_trials: 25
+  early_stopping_rounds: 50
+
+results:
+  log_csv: "results/logs/benchmark_logs.csv"
+  predictions_dir: "results/logs/preds"
