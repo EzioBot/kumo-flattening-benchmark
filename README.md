@@ -90,7 +90,7 @@ LightGBM and XGBoost run on CPU and predict in milliseconds, though the plotted 
 
 Tested on Ubuntu 26.04 LTS with an NVIDIA RTX 3060 (12 GB). Python 3.11 or later is required. Model weights and RelBench datasets are downloaded automatically from Hugging Face Hub on first run.
 
-```bash
+
 git clone [https://github.com/EzioBot/kumo-flattening-benchmark.git](https://github.com/EzioBot/kumo-flattening-benchmark.git)
 cd kumo-flattening-benchmark
 python3 -m venv .venv
@@ -104,7 +104,7 @@ pip install structured-data-models==0.4.0 relbench==3.1.0 \
 
 Run all commands from the **repository root** using `python -m` to avoid `ModuleNotFoundError: No module named 'src'`. The benchmark scripts **append** to `results/logs/benchmark_logs.csv`, so move any existing log aside first to avoid duplicate rows or schema mixing.
 
-```bash
+
 # Optional: archive previous log before starting a fresh sweep
 mv results/logs/benchmark_logs.csv results/logs/benchmark_logs.previous.csv
 
