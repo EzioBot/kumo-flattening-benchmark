@@ -1,128 +1,92 @@
-import csv
+"""
+src/metrics.py
+Standardized metric computation and CSV logging for the Kumo Flattening Benchmark.
+Fixes CSV path mismatch: defaults to "results/logs/benchmark_logs.csv".
+Tracks separated graph-sampling time vs. GPU fit/predict time for apples-to-apples Pareto comparisons.
+"""
 import os
+import csv
+from datetime import datetime
+from typing import Dict, Any, Optional
 import numpy as np
-import torch
-from sklearn.metrics import roc_auc_score, average_precision_score, brier_score_loss
+from sklearn.metrics import roc_auc_score, average_precision_score, log_loss, f1_score
 
-# The columns we want in our final CSV file
-CSV_COLUMNS = [
+DEFAULT_LOG_CSV = "results/logs/benchmark_logs.csv"
+
+LOG_FIELDS = [
+    "timestamp",
+    "dataset",
+    "task",
     "model",
+    "variant",
+    "eval_split",
     "seed",
-    "n_context",
-    "density_slice",
+    "num_estimators",
+    "max_neighbors",
+    "slice_name",
     "n_samples",
     "auroc",
-    "pr_auc",
-    "brier",
-    "ece",
+    "auprc",
+    "log_loss",
+    "f1_macro",
+    "sampling_time_sec",
     "fit_time_sec",
-    "infer_time_sec",
+    "predict_time_sec",
+    "total_infer_time_sec",
     "peak_vram_mb",
+    "notes",
 ]
 
 
-def compute_ece(y_true, y_prob, n_bins=15):
-    """
-    Expected Calibration Error (ECE):
-    Checks if the model's confidence matches reality.
-    Example: if the model says "70% chance", it should be right ~70% of the time.
-    """
-    y_true = np.array(y_true)
-    y_prob = np.array(y_prob)
+def compute_binary_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float = 0.5) -> Dict[str, float]:
+    """Compute standard binary classification metrics safely."""
+    y_true = np.asarray(y_true).astype(int)
+    y_prob = np.clip(np.asarray(y_prob).astype(float), 1e-7, 1 - 1e-7)
+    y_pred = (y_prob >= threshold).astype(int)
 
-    # Split probabilities from 0 to 1 into equal buckets (bins)
-    bin_edges = np.linspace(0, 1, n_bins + 1)
-    ece = 0.0
-    total = len(y_true)
-
-    for i in range(n_bins):
-        low = bin_edges[i]
-        high = bin_edges[i + 1]
-
-        # Find all predictions that fall into this bucket
-        if i == 0:
-            in_bin = (y_prob >= low) & (y_prob <= high)
-        else:
-            in_bin = (y_prob > low) & (y_prob <= high)
-
-        count = in_bin.sum()
-
-        # Only calculate if the bucket is not empty
-        if count > 0:
-            accuracy = y_true[in_bin].mean()       # How often it was actually 1
-            confidence = y_prob[in_bin].mean()     # Average predicted probability
-            ece += (count / total) * abs(accuracy - confidence)
-
-    return float(ece)
-
-
-def evaluate_predictions(y_true, y_prob, n_bins=15):
-    """
-    Runs all 4 main metrics and returns them in a simple dictionary.
-    """
-    y_true = np.array(y_true)
-    y_prob = np.clip(np.array(y_prob), 0, 1)  # Keep probabilities between 0 and 1
-
-    # AUROC and PR-AUC need both 0s and 1s in y_true to work
-    if len(np.unique(y_true)) < 2:
-        auroc = float("nan")
-        pr_auc = float("nan")
-    else:
-        auroc = float(roc_auc_score(y_true, y_prob))
-        pr_auc = float(average_precision_score(y_true, y_prob))
-
-    brier = float(brier_score_loss(y_true, y_prob))
-    ece = compute_ece(y_true, y_prob, n_bins=n_bins)
-
-    return {
-        "auroc": auroc,
-        "pr_auc": pr_auc,
-        "brier": brier,
-        "ece": ece,
+    out = {
+        "auroc": float("nan"),
+        "auprc": float("nan"),
+        "log_loss": float(log_loss(y_true, y_prob, labels=[0, 1])),
+        "f1_macro": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
     }
+    if len(np.unique(y_true)) > 1:
+        out["auroc"] = float(roc_auc_score(y_true, y_prob))
+        out["auprc"] = float(average_precision_score(y_true, y_prob))
+    return out
 
 
-def append_result_log(row_dict, csv_path="results/benchmark_logs.csv"):
-    """
-    Adds one new row of results to our CSV log file.
-    Creates the folder and header row automatically if they don't exist yet.
-    """
-    folder = os.path.dirname(csv_path)
-    if folder != "":
-        os.makedirs(folder, exist_ok=True)
+def compute_slice_metrics(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    slice_col: np.ndarray,
+) -> Dict[str, Dict[str, Any]]:
+    """Compute metrics overall and broken down by entity density slice (e.g., cold_start vs warm_start)."""
+    results = {"overall": {"n_samples": int(len(y_true)), **compute_binary_metrics(y_true, y_prob)}}
+    for val in sorted(np.unique(slice_col)):
+        mask = slice_col == val
+        if mask.sum() > 0:
+            results[str(val)] = {
+                "n_samples": int(mask.sum()),
+                **compute_binary_metrics(y_true[mask], y_prob[mask]),
+            }
+    return results
 
-    file_exists = os.path.exists(csv_path)
 
-    with open(csv_path, mode="a", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
+def append_result_log(
+    row: Dict[str, Any],
+    csv_path: str = DEFAULT_LOG_CSV,
+) -> None:
+    """Append a single benchmark result row to the canonical CSV log."""
+    os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
+    file_exists = os.path.isfile(csv_path) and os.path.getsize(csv_path) > 0
 
-        # Write the column names only the very first time
+    record = {k: row.get(k, "") for k in LOG_FIELDS}
+    if not record["timestamp"]:
+        record["timestamp"] = datetime.utcnow().isoformat(timespec="seconds")
+
+    with open(csv_path, mode="a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if not file_exists:
             writer.writeheader()
-
-        writer.writerow(row_dict)
-
-
-def reset_vram():
-    """Call this right BEFORE running a model on your GPU."""
-    if torch.cuda.is_available():
-        torch.cuda.reset_peak_memory_stats()
-
-
-def get_peak_vram_mb():
-    """Call this right AFTER running a model to see max GPU memory used (in MB)."""
-    if torch.cuda.is_available():
-        bytes_used = torch.cuda.max_memory_allocated()
-        return bytes_used / (1024 ** 2)
-    return 0.0
-
-
-# --- Quick test to make sure everything works ---
-if __name__ == "__main__":
-    # Fake labels and predictions just to test
-    fake_y_true = [0, 0, 1, 1, 0, 1, 1, 0]
-    fake_y_prob = [0.1, 0.3, 0.8, 0.9, 0.2, 0.7, 0.6, 0.4]
-
-    results = evaluate_predictions(fake_y_true, fake_y_prob)
-    print("Test results:", results)
-    print("Peak VRAM (MB):", get_peak_vram_mb())
+        writer.writerow(record)

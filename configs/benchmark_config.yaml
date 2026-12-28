@@ -1,0 +1,53 @@
+# Multi-dataset, multi-ablation benchmark configuration
+# Addresses conference reviewer criteria: generalizability, matched estimators, fan-out sweep
+
+seed: 42
+seeds: [42, 43, 44]  # Use multiple seeds for mean +/- std reporting
+
+logging:
+  csv_path: "results/logs/benchmark_logs.csv"
+  figures_dir: "results/figures"
+
+hardware:
+  max_vram_gb: 12.0
+  device: "cuda"
+
+datasets:
+  rel-trial:
+    task: "study-outcome"
+    primary_table: "studies"
+    entity_col: "nct_id"
+    time_col: "start_date"
+    target_col: "outcome"
+    eval_split: "val"  # RelBench 3.x hides test labels; documented explicitly
+    max_neighbors_sweep: [4, 8, 16, 32]
+    default_max_neighbors: 16
+    num_estimators_relational: 1
+    num_estimators_tabular_matched: 1
+    num_estimators_tabular_full: 8
+
+  rel-f1:
+    task: "driver-dnf"
+    primary_table: "drivers"
+    entity_col: "driverId"
+    time_col: "date"
+    target_col: "did_not_finish"
+    eval_split: "val"
+    max_neighbors_sweep: [4, 8, 16, 32]
+    default_max_neighbors: 16
+    num_estimators_relational: 1
+    num_estimators_tabular_matched: 1
+    num_estimators_tabular_full: 8
+
+  rel-stack:
+    task: "user-engagement"
+    primary_table: "users"
+    entity_col: "Id"
+    time_col: "timestamp"
+    target_col: "contribution"
+    eval_split: "val"
+    max_neighbors_sweep: [4, 8, 16, 32]
+    default_max_neighbors: 16
+    num_estimators_relational: 1
+    num_estimators_tabular_matched: 1
+    num_estimators_tabular_full: 8
