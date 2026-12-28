@@ -126,6 +126,8 @@ jupyter nbconvert --to notebook --execute --inplace plot.ipynb
 
 
 ## Repository Structure
+
+```text
 kumo-flattening-benchmark/
 ├── configs/
 │   └── benchmark_config.yaml          # Multi-dataset (rel-trial, rel-f1, rel-stack), seeds & fan-out sweep config
@@ -158,6 +160,7 @@ kumo-flattening-benchmark/
 │       └── run_tabular.py             # Kumo Tabular runner (--num-estimators 1 matched or 8 full)
 ├── plot.ipynb                         # Fixed plotting notebook reading the 240 valid 12-column rows
 └── README.md
+```
 
 ## Experiment Log
 
